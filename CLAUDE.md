@@ -69,7 +69,9 @@ pin은 그 프로세스가 끝날 때까지 유지되고, pin된 DLL이 있는 �
   `release/FocusHook/` DLL에 pin돼 있다.
 - 터미널이 `release/` DLL에 pin된 세션에서는 bin 폴더 빌드로 작업한다(C#만 바뀌었으면
   `dotnet build src/ImeIndicator/ImeIndicator.csproj -c Release`). `scripts/release.ps1`은
-  사용자가 터미널을 재시작한 뒤 실행한다.
+  사용자가 **재부팅 또는 로그아웃 직후, 인디케이터를 실행하기 전에** 실행한다 — explorer.exe도
+  bin 폴더·`release/` DLL을 pin하므로 터미널 재시작만으로는 `build.ps1`의 bin 폴더 DLL 복사가
+  실패한다(2026-11-29 실측).
 - 수동 검증 순서: 실행 중인 인디케이터 종료 → bin 폴더 `ImeIndicator.exe` 실행 → 테스트 대상
   앱에서 재현 → 인디케이터 우클릭 "종료" → 그다음 터미널로 복귀해 결과 공유.
 - `scripts/build.ps1`·`release.ps1`은 실행 중인 인디케이터와 훅 로더를 강제 종료하므로, 사용자가
