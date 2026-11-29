@@ -59,8 +59,9 @@ ADR-0007(포커스-트리거 INCONTEXT 인젝션) 프로덕션 구현(`src/ImeFo
 ## Not yet specified
 
 - 인디케이터 크기/위치 JSON 설정 기능(`docs/ui-spec.md`의 "빌드 시점 코드 상수로 관리, 런타임
-  설정 파일 아님" 조항을 뒤집는 변경) — 이 맵의 범위 밖. 착수 시점에 별도
-  `.scratch/<slug>/spec.md`로 관리할지 결정 필요.
+  설정 파일 아님" 조항을 뒤집는 변경) — 이 맵의 범위 밖. **2026-11-29, 미래 기능으로 보류.**
+  대신 더 가벼운 "좌클릭으로 모니터별 인디케이터 배율 순환"을 먼저 진행한다 —
+  [`indicator-click-resize` spec](../indicator-click-resize/spec.md).
 
 ## Out of scope
 
