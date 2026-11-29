@@ -5,34 +5,10 @@ public class MonitorScaleStoreTests
     private const string MonitorA = @"\\?\DISPLAY#DELD0E6#5&1a2b3c&0&UID256#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
     private const string MonitorB = @"\\?\DISPLAY#CRO2700#5&37c45e40&0&UID264#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
 
-    private sealed class FakeStorage : IMonitorScaleStorage
-    {
-        public Dictionary<string, int> Values { get; } = new();
-        public Exception? ThrowOnAccess { get; set; }
-
-        public int? Read(string monitorId)
-        {
-            if (ThrowOnAccess is not null)
-            {
-                throw ThrowOnAccess;
-            }
-            return Values.TryGetValue(monitorId, out var value) ? value : null;
-        }
-
-        public void Write(string monitorId, int percent)
-        {
-            if (ThrowOnAccess is not null)
-            {
-                throw ThrowOnAccess;
-            }
-            Values[monitorId] = percent;
-        }
-    }
-
     [Fact]
     public void Load_StoredValue_ReturnsThatScale()
     {
-        var storage = new FakeStorage();
+        var storage = new FakeMonitorScaleStorage();
         storage.Values[MonitorA] = 200;
         var store = new MonitorScaleStore(storage);
 
@@ -42,7 +18,7 @@ public class MonitorScaleStoreTests
     [Fact]
     public void Load_UnknownMonitor_Returns100()
     {
-        var store = new MonitorScaleStore(new FakeStorage());
+        var store = new MonitorScaleStore(new FakeMonitorScaleStorage());
 
         Assert.Equal(100, store.Load(MonitorA).Percent);
     }
@@ -50,7 +26,7 @@ public class MonitorScaleStoreTests
     [Fact]
     public void Load_DisallowedStoredValue_Returns100()
     {
-        var storage = new FakeStorage();
+        var storage = new FakeMonitorScaleStorage();
         storage.Values[MonitorA] = 150;
         var store = new MonitorScaleStore(storage);
 
@@ -60,7 +36,7 @@ public class MonitorScaleStoreTests
     [Fact]
     public void Save_WritesPercentOnlyForThatMonitor()
     {
-        var storage = new FakeStorage();
+        var storage = new FakeMonitorScaleStorage();
         storage.Values[MonitorB] = 300;
         var store = new MonitorScaleStore(storage);
 
@@ -75,7 +51,7 @@ public class MonitorScaleStoreTests
     [Fact]
     public void Load_NullMonitorId_Returns100WithoutTouchingStorage()
     {
-        var storage = new FakeStorage { ThrowOnAccess = new InvalidOperationException("must not be called") };
+        var storage = new FakeMonitorScaleStorage { ThrowOnAccess = new InvalidOperationException("must not be called") };
         var store = new MonitorScaleStore(storage);
 
         Assert.Equal(100, store.Load(null).Percent);
@@ -84,7 +60,7 @@ public class MonitorScaleStoreTests
     [Fact]
     public void Save_NullMonitorId_DoesNotWrite()
     {
-        var storage = new FakeStorage { ThrowOnAccess = new InvalidOperationException("must not be called") };
+        var storage = new FakeMonitorScaleStorage { ThrowOnAccess = new InvalidOperationException("must not be called") };
         var store = new MonitorScaleStore(storage);
 
         store.Save(null, IndicatorScale.FromStored(300));
@@ -104,7 +80,7 @@ public class MonitorScaleStoreTests
     [MemberData(nameof(StorageFailures))]
     public void Load_StorageFailure_Returns100(Exception failure)
     {
-        var store = new MonitorScaleStore(new FakeStorage { ThrowOnAccess = failure });
+        var store = new MonitorScaleStore(new FakeMonitorScaleStorage { ThrowOnAccess = failure });
 
         Assert.Equal(100, store.Load(MonitorA).Percent);
     }
@@ -113,7 +89,7 @@ public class MonitorScaleStoreTests
     [MemberData(nameof(StorageFailures))]
     public void Save_StorageFailure_DoesNotThrow(Exception failure)
     {
-        var store = new MonitorScaleStore(new FakeStorage { ThrowOnAccess = failure });
+        var store = new MonitorScaleStore(new FakeMonitorScaleStorage { ThrowOnAccess = failure });
 
         var thrown = Record.Exception(() => store.Save(MonitorA, IndicatorScale.FromStored(200)));
 

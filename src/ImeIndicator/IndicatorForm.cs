@@ -8,11 +8,17 @@ internal sealed class IndicatorForm : Form
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
 
-    private readonly Font _font;
+    private Font _font;
     private readonly Rectangle _monitorBounds;
     private readonly IndicatorStateStore _stateStore;
+    private readonly MonitorScaleState _scaleState;
     private readonly ContextMenuStrip _exitMenu;
     private string _text = string.Empty;
+    private int _currentDpi;
+
+    // 좌버튼이 "메뉴가 닫혀 있을 때" 이 창 위에서 눌렸는지. 메뉴를 닫으려고 누른 클릭이
+    // 인디케이터 배율을 넘기지 않게 한다.
+    private bool _leftButtonArmed;
 
     // 델리게이트를 필드로 들고 있지 않으면 GC가 수거해서 네이티브 콜백이 끊길 수 있다.
     private readonly WinEventProc _foregroundChangedCallback;
@@ -21,10 +27,12 @@ internal sealed class IndicatorForm : Form
     // monitorBounds: 이 인디케이터가 속한 모니터의 화면 좌표. initialDpi: 그 모니터의 최초 DPI
     // (IndicatorSettings의 크기값은 96 DPI/100% 배율 기준이라 여기서 실제 DPI로 스케일한다).
     // stateStore: 모든 모니터의 인디케이터가 공유하는 단일 상태 저장소.
-    public IndicatorForm(Rectangle monitorBounds, int initialDpi, IndicatorStateStore stateStore)
+    // scaleState: 이 모니터 전용 인디케이터 배율(모니터마다 따로 저장·복원).
+    public IndicatorForm(Rectangle monitorBounds, int initialDpi, IndicatorStateStore stateStore, MonitorScaleState scaleState)
     {
         _monitorBounds = monitorBounds;
         _stateStore = stateStore;
+        _scaleState = scaleState;
 
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -33,10 +41,10 @@ internal sealed class IndicatorForm : Form
         ShowInTaskbar = false;
         DoubleBuffered = true;
 
-        _font = new Font(
-            IndicatorSettings.FontFamilyName,
-            IndicatorSettings.FontSizePt,
-            IndicatorSettings.FontBold ? FontStyle.Bold : FontStyle.Regular);
+        // 빠르게 두 번 눌러도 더블클릭으로 묶지 않고 각각 한 단계씩 넘어가게 한다.
+        SetStyle(ControlStyles.StandardDoubleClick, false);
+
+        _font = CreateFont(IndicatorSettings.FontSizePt);
 
         _foregroundChangedCallback = OnForegroundWindowChanged;
 
@@ -57,14 +65,57 @@ internal sealed class IndicatorForm : Form
 
     private void OnStateChanged(ImeState state) => ApplyAppearance(IndicatorAppearance.For(state));
 
-    // 크기/여백을 IndicatorSettings(96 DPI 기준)에서 주어진 DPI로 다시 스케일해 적용한다.
+    private static Font CreateFont(float sizePt) => new(
+        IndicatorSettings.FontFamilyName,
+        sizePt,
+        IndicatorSettings.FontBold ? FontStyle.Bold : FontStyle.Regular);
+
+    // 크기/여백/글꼴을 주어진 DPI와 이 모니터의 인디케이터 배율로 계산해 적용하고, 바뀐 크기
+    // 기준으로 다시 상단 중앙에 놓는다.
     private void ApplyDpiScaledLayout(int dpi)
     {
-        int sizePx = DpiScaling.Scale(IndicatorSettings.IndicatorSizePx, dpi);
-        int topMarginPx = DpiScaling.Scale(IndicatorSettings.TopMarginPx, dpi);
+        _currentDpi = dpi;
+        var metrics = IndicatorLayout.ComputeMetrics(dpi, _scaleState.Current);
 
-        ClientSize = new Size(sizePx, sizePx);
-        Location = IndicatorLayout.GetPosition(_monitorBounds, sizePx, topMarginPx);
+        if (_font.SizeInPoints != metrics.FontSizePt)
+        {
+            var oldFont = _font;
+            _font = CreateFont(metrics.FontSizePt);
+            oldFont.Dispose();
+        }
+
+        ClientSize = new Size(metrics.SizePx, metrics.SizePx);
+        Location = IndicatorLayout.GetPosition(_monitorBounds, metrics.SizePx, metrics.TopMarginPx);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left)
+        {
+            _leftButtonArmed = !_exitMenu.Visible;
+        }
+    }
+
+    // 좌버튼을 뗄 때마다(창 안에서 눌렀다 뗀 경우만) 이 모니터의 인디케이터 배율을 한 단계
+    // 넘기고 즉시 저장한 뒤 다시 배치한다. 우클릭은 ContextMenuStrip이 처리하므로 여기서 무시한다.
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Left || !_leftButtonArmed)
+        {
+            return;
+        }
+        _leftButtonArmed = false;
+
+        if (!ClientRectangle.Contains(e.Location))
+        {
+            return;
+        }
+
+        _scaleState.Advance();
+        ApplyDpiScaledLayout(_currentDpi);
+        Invalidate();
     }
 
     // 창 생성 중 발생하는 WM_DPICHANGED 연쇄는 값이 불안정하게 널뛰는 것이 실측으로 확인됐다

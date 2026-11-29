@@ -21,11 +21,17 @@ static class Program
         // 시작 시점이므로 영문(파랑/"A")을 기본값으로 시작한다.
         var stateStore = new IndicatorStateStore(ImeState.English);
 
+        // 인디케이터 배율은 모니터마다 HKCU에 저장·복원한다. 모니터 식별자는 시작 시 한 번
+        // 조회한다(식별 실패한 모니터는 저장 없이 메모리에서만 배율이 바뀐다).
+        var scaleStore = new MonitorScaleStore(new RegistryMonitorScaleStorage());
+        var displayTargets = MonitorIdentity.QueryActiveTargets();
+
         // 프로그램 시작 시 1회만 모니터 구성을 감지한다. 실행 중 모니터 추가/제거는 범위 밖.
         foreach (var screen in Screen.AllScreens)
         {
             int dpi = NativeMethods.GetDpiForBounds(screen.Bounds);
-            var form = new IndicatorForm(screen.Bounds, dpi, stateStore);
+            var scaleState = new MonitorScaleState(MonitorIdentity.Resolve(screen.DeviceName, displayTargets), scaleStore);
+            var form = new IndicatorForm(screen.Bounds, dpi, stateStore, scaleState);
             forms.Add(form);
             form.Show();
         }
