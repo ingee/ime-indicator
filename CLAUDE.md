@@ -58,14 +58,24 @@ TIP 기반 접근(ADR-0001~0006)은 2026-08-07까지는 정상 동작을 확인�
 `cmd.exe`/`conhost.exe` 재검증)은 ADR-0007 Consequences 절과 map.md "Not yet specified"
 참고 — 전부 다음 작업으로 남아 있다.
 
-**개발 중 자기 자신의 터미널을 잠그지 않으려면**: 이 훅은 시스템 전역이라, `ImeIndicator.exe`를
-띄운 채로 재현 테스트를 하다가 결과를 공유하려고 개발용 터미널(mintty 등, Claude Code 세션을
-호스팅하는 프로세스 포함)로 포커스를 돌리면 그 터미널 자신이 주입 대상이 되어
-`ImeFocusHookDll.dll`이 pin된다 — 다음 재빌드 때 그 터미널을 재시작하기 전까지 `release/`
-폴더로 복사가 막힌다. **트레이 "종료" 메뉴를 누르면 로더 프로세스가 죽으면서 훅도 즉시
-해제되므로, 개발용 터미널로 돌아오기 전에 먼저 "종료"부터 누른다**(순서: `ImeIndicator.exe`
-실행 → 테스트 대상 앱에서 재현 → 트레이 "종료" → 그다음 터미널로 복귀해 결과 공유; mintty에서
-실행했어도 상관 없다). 상세 배경은 ADR-0007 Update(2026-08-16) 참고.
+**개발 터미널의 pin 관리**: 훅은 시스템 전역이라, 어느 폴더의 `ImeIndicator.exe`든 떠 있는
+동안 **포커스를 받은 모든 프로세스**에 `ImeFocusHookDll.dll`이 주입·pin된다. 개발 터미널(mintty
+등, Claude Code 세션을 호스팅하는 프로세스 포함)도 채팅 입력을 위해 한 번 클릭하는 순간 pin된다.
+pin은 그 프로세스가 끝날 때까지 유지되고, pin된 DLL이 있는 폴더는 빌드(링크)나 `release/`
+교체가 실패한다. 인디케이터 우클릭 "종료"는 새 주입만 멈출 뿐 이미 걸린 pin은 풀지 않는다.
+
+- 세션 시작 시 `tasklist /m ImeFocusHookDll.dll`로 개발 터미널의 pin 여부와 그 DLL 경로를
+  확인한다. 사용자가 `release/` 인디케이터를 상시 실행 중이면 터미널은 보통 이미
+  `release/FocusHook/` DLL에 pin돼 있다.
+- 터미널이 `release/` DLL에 pin된 세션에서는 bin 폴더 빌드로 작업한다(C#만 바뀌었으면
+  `dotnet build src/ImeIndicator/ImeIndicator.csproj -c Release`). `scripts/release.ps1`은
+  사용자가 터미널을 재시작한 뒤 실행한다.
+- 수동 검증 순서: 실행 중인 인디케이터 종료 → bin 폴더 `ImeIndicator.exe` 실행 → 테스트 대상
+  앱에서 재현 → 인디케이터 우클릭 "종료" → 그다음 터미널로 복귀해 결과 공유.
+- `scripts/build.ps1`·`release.ps1`은 실행 중인 인디케이터와 훅 로더를 강제 종료하므로, 사용자가
+  쓰는 인디케이터가 떠 있으면 실행 전에 알린다.
+
+상세 배경은 ADR-0007 Update(2026-08-16) 참고.
 
 **빌드는 `build`, 배포는 `release`로 분리한다**: `scripts/build.ps1`은 컴파일만 하고
 `release/`는 건드리지 않는다 — 세션 중 반복 테스트는 `src/ImeIndicator/bin/Release/
